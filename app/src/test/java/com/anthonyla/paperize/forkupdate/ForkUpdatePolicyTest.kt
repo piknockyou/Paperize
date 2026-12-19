@@ -106,7 +106,7 @@ class ForkUpdatePolicyTest {
 
         val higher = decide(lastCheckMs = 0L, skippedVersionCode = 200, latest = release(201))
         assertTrue(higher is ForkUpdatePolicy.Decision.Offer)
-        assertEquals(false, higher.skippedByUser)
+        assertEquals(false, (higher as ForkUpdatePolicy.Decision.Offer).skippedByUser)
     }
 
     // --- stuck-build alarm ---------------------------------------------------------------------------
