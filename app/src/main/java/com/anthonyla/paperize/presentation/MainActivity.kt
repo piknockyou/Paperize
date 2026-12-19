@@ -12,6 +12,7 @@ import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anthonyla.paperize.domain.model.AppSettings
+import com.anthonyla.paperize.forkupdate.ForkUpdateHost
 import com.anthonyla.paperize.presentation.common.theme.PaperizeTheme
 import com.anthonyla.paperize.presentation.screens.settings.SettingsViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -46,6 +47,9 @@ class MainActivity : ComponentActivity() {
                             onFirstLaunchComplete = settingsViewModel::completeFirstLaunch
                         )
                     }
+                    // Fork builds only: the throttled (48 h) self-update prompt, never
+                    // during first-launch onboarding.
+                    currentSettings?.takeIf { !it.firstLaunch }?.let { ForkUpdateHost() }
                 }
             }
         }

@@ -1,0 +1,150 @@
+package com.anthonyla.paperize.forkupdate
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.anthonyla.paperize.R
+import kotlinx.coroutines.launch
+
+/**
+ * Automatic gate: runs on every foreground return, but the checker itself enforces the
+ * 48-hour throttle and stamps only completed checks, so an ordinary resume costs one
+ * preference read and nothing else. A version the user skipped is never auto-offered.
+ */
+@Composable
+fun ForkUpdateHost() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var offer by remember { mutableStateOf<ForkUpdateChecker.CheckResult.Offer?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var canInstall by remember { mutableStateOf(ForkUpdateChecker.hasInstallPermission(context)) }
+    var downloadProgress by remember { mutableStateOf<Float?>(null) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        // Returning from the system install-permission setting re-labels the
+        // still-open dialog's button from Update to Install.
+        canInstall = ForkUpdateChecker.hasInstallPermission(context)
+        if (offer == null && !busy) {
+            scope.launch {
+                val result = ForkUpdateChecker.check(context, force = false)
+                if (result is ForkUpdateChecker.CheckResult.Offer && !result.skippedByUser) {
+                    offer = result
+                }
+            }
+        }
+    }
+
+    offer?.let { current ->
+        ForkUpdateDialog(
+            release = current.release,
+            busy = busy,
+            progress = downloadProgress,
+            installReady = canInstall,
+            onUpdate = {
+                if (!ForkUpdateChecker.hasInstallPermission(context)) {
+                    // Permission first, before any download: the dialog stays open behind
+                    // the system setting, and returning users tap Install directly.
+                    ForkUpdateChecker.openInstallPermissionSettings(context)
+                } else {
+                    busy = true
+                    downloadProgress = null
+                    scope.launch {
+                        try {
+                            val apkFile = ForkUpdateChecker.downloadApk(context, current.release) { fraction ->
+                                downloadProgress = fraction
+                            }
+                            ForkUpdateChecker.installDownloadedApk(context, apkFile)
+                            offer = null
+                        } catch (e: Exception) {
+                            // Keep the dialog for a retry; the manual row in Settings shows
+                            // failures with a summary line.
+                        }
+                        busy = false
+                        downloadProgress = null
+                    }
+                }
+            },
+            onLater = { offer = null },
+            onSkip = {
+                ForkUpdateChecker.markSkipped(context, current.release.versionCode)
+                offer = null
+            },
+        )
+    }
+}
+
+@Composable
+fun ForkUpdateDialog(
+    release: ForkUpdatePolicy.LatestForkRelease,
+    busy: Boolean,
+    progress: Float?,
+    installReady: Boolean,
+    onUpdate: () -> Unit,
+    onLater: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!busy) onLater() },
+        title = { Text(stringResource(R.string.fork_update__title)) },
+        text = {
+            Column {
+                val message = if (busy) {
+                    val base = stringResource(R.string.fork_update__downloading)
+                    if (progress != null) "$base · ${(progress * 100).toInt()} %" else base
+                } else {
+                    stringResource(R.string.fork_update__dialog_message)
+                        .replace("{version}", release.versionName)
+                }
+                Text(message)
+                if (busy) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    LinearProgressIndicator(
+                        progress = { progress ?: 0f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = onSkip, enabled = !busy) {
+                    Text(stringResource(R.string.fork_update__action_skip_version))
+                }
+                TextButton(onClick = onUpdate, enabled = !busy) {
+                    Text(
+                        stringResource(
+                            if (installReady) {
+                                R.string.fork_update__action_install
+                            } else {
+                                R.string.fork_update__action_update
+                            },
+                        ),
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onLater, enabled = !busy) {
+                Text(stringResource(R.string.fork_update__action_later))
+            }
+        },
+    )
+}

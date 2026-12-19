@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Downloaded fork-update APK handed to the system installer. -->
+    <cache-path
+        name="fork_updates"
+        path="updates/" />
+</paths>
