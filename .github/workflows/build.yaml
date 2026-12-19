@@ -1,0 +1,196 @@
+name: Build Paperize APK
+
+# Fork release automation:
+# - schedule (every 6 hours): ask upstream for its latest release tag and build only
+#   when that version is newer than the newest fork Release. A check run takes
+#   seconds and compiles nothing when nothing changed.
+# - workflow_dispatch: build a chosen upstream tag or branch now
+#   (empty target = latest upstream release).
+# A build merges the upstream target into this fork's branch, builds a signed
+# arm64-only release APK (signing key from Actions secrets, never committed),
+# and publishes it as a GitHub Release on this fork
+# (tag fork-v<versionName>-<forkVersionCode>, asset paperize-arm64-v8a.apk).
+# Scheduled workflows are disabled in a fork until enabled once in the Actions tab,
+# and a push made with GITHUB_TOKEN never triggers further workflow runs, so a
+# scheduled merge+build cannot loop: the next poll simply sees the version exists.
+# The upstream Release workflow (tag-triggered, maintainer secrets) must stay
+# disabled on this fork; fork tags never use the upstream v* form.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: "Upstream tag or branch to build (empty = latest upstream release)"
+        required: false
+        type: string
+      force:
+        description: "Build even if this version already has a fork Release"
+        required: false
+        type: boolean
+        default: false
+  schedule:
+    - cron: "23 */6 * * *"
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: fork-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.decide.outputs.should_build }}
+      target_ref: ${{ steps.decide.outputs.target_ref }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          MANUAL_TARGET: ${{ inputs.target_ref }}
+          MANUAL_FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          if [ -n "${MANUAL_TARGET:-}" ]; then
+            TARGET="$MANUAL_TARGET"
+          else
+            TARGET="$(gh api repos/Anthonyy232/Paperize/releases/latest --jq .tag_name)"
+          fi
+          echo "target_ref=$TARGET" >> "$GITHUB_OUTPUT"
+          SHOULD=true
+          if [ "$EVENT" = "schedule" ] || [ "${MANUAL_FORCE:-false}" != "true" ]; then
+            LATEST_FORK_TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)"
+            FORK_VERSION="${LATEST_FORK_TAG#fork-v}"
+            FORK_VERSION="${FORK_VERSION%-*}"
+            if [ "v$FORK_VERSION" = "$TARGET" ]; then
+              SHOULD=false
+            fi
+          fi
+          echo "should_build=$SHOULD" >> "$GITHUB_OUTPUT"
+          echo "target=$TARGET should_build=$SHOULD (event=$EVENT)"
+
+  build:
+    needs: decide
+    if: needs.decide.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Merge upstream target into this branch
+        env:
+          TARGET_REF: ${{ needs.decide.outputs.target_ref }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/Anthonyy232/Paperize.git
+          git fetch --tags upstream
+          case "$TARGET_REF" in
+            v*) MERGE_REF="refs/tags/$TARGET_REF" ;;
+            *) MERGE_REF="upstream/$TARGET_REF" ;;
+          esac
+          if ! git merge --no-edit "$MERGE_REF"; then
+            CONFLICT_FILES="$(git diff --name-only --diff-filter=U | paste -sd ',' - || true)"
+            git merge --abort || true
+            TITLE="Upstream sync conflict: $TARGET_REF on ${GITHUB_REF_NAME}"
+            RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            BODY="Automated upstream sync failed; nothing was pushed and no Release was published.
+
+          - Target: $TARGET_REF
+          - Branch: ${GITHUB_REF_NAME}
+          - Failed run: $RUN_URL
+          - Conflicting files: ${CONFLICT_FILES:-unknown}
+
+          Resolve the merge preserving the fork additions (see the fork-sync unit in the maintainer's engineer-software skill), push the result, then re-run the workflow manually with force."
+            EXISTING="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$TITLE" --json number --jq '.[0].number' 2>/dev/null || true)"
+            if [ -n "$EXISTING" ]; then
+              gh issue comment "$EXISTING" --repo "$GITHUB_REPOSITORY" --body "$BODY" || echo "::warning::could not comment on existing sync-conflict issue"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$BODY" || echo "::warning::could not create sync-conflict issue"
+            fi
+            echo "::error::Merging $TARGET_REF into this fork branch conflicted; nothing was pushed. See the sync-conflict issue opened on this repository."
+            exit 1
+          fi
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Compute fork version and stamp it into the build
+        id: version
+        run: |
+          set -euo pipefail
+          UP_NAME="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          UP_CODE="$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)"
+          COUNT="$(git rev-list --count HEAD)"
+          FORK_CODE=$(( UP_CODE * 10000000 + COUNT * 100 + GITHUB_RUN_NUMBER ))
+          echo "version_name=$UP_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$FORK_CODE" >> "$GITHUB_OUTPUT"
+          echo "upstream $UP_NAME ($UP_CODE), commits=$COUNT, run=$GITHUB_RUN_NUMBER -> fork versionCode $FORK_CODE"
+          # Runner-side only (never committed): this repo hardcodes versionCode.
+          sed -i "s/versionCode = [0-9]*/versionCode = $FORK_CODE/" app/build.gradle.kts
+          grep -n "versionCode" app/build.gradle.kts | head -n 1
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-37.2 build-tools;37.0.0
+
+      - name: Prepare fork signing from secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/paperize-fork.jks"
+
+      - name: Run unit tests and lint (upstream gate)
+        run: ./gradlew testDebugUnitTest lintDebug --stacktrace
+
+      - name: Build signed arm64 release APK
+        env:
+          SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/paperize-fork.jks
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease -PforkArm64Only=true --stacktrace
+
+      - name: Publish fork Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          TARGET_REF: ${{ needs.decide.outputs.target_ref }}
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -name '*arm64-v8a*.apk' | head -n 1)"
+          if [ -z "$APK" ]; then
+            APK="$(find app/build/outputs/apk/release -name 'app-release.apk' | head -n 1)"
+          fi
+          test -n "$APK"
+          case "$APK" in
+            *unsigned*)
+              echo "::error::APK is unsigned ($APK) - signing secrets missing or rejected; refusing to publish."
+              exit 1
+              ;;
+          esac
+          mv "$APK" app/build/outputs/apk/release/paperize-arm64-v8a.apk
+          APK="app/build/outputs/apk/release/paperize-arm64-v8a.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -n 1)"
+          "$APKSIGNER" verify --print-certs "$APK" | head -n 3 || true
+          TAG="fork-v${VERSION_NAME}-${VERSION_CODE}"
+          NOTES="Fork build of upstream ${TARGET_REF}: signed with the fork key, arm64-v8a only. Built by the Build Paperize APK workflow."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --title "Paperize ${VERSION_NAME} (fork build)" --notes "$NOTES" --target "$(git rev-parse HEAD)"
+          fi
+          echo "published $TAG"
