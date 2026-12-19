@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -150,9 +151,7 @@ object ForkUpdateChecker {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun markSkipped(context: Context, versionCode: Int) {
-        prefs(context).edit()
-            .putInt(KEY_SKIPPED_VERSION_CODE, versionCode)
-            .apply()
+        prefs(context).edit { putInt(KEY_SKIPPED_VERSION_CODE, versionCode) }
     }
 
     @Suppress("DEPRECATION")
@@ -274,7 +273,7 @@ object ForkUpdateChecker {
             force = force,
         )
         if (decision is ForkUpdatePolicy.Decision.Offer) {
-            stored.edit().putLong(KEY_LAST_CHECK_MS, nowMs).apply()
+            stored.edit { putLong(KEY_LAST_CHECK_MS, nowMs) }
             return CheckResult.Offer(
                 release = decision.release,
                 skippedByUser = decision.skippedByUser,
@@ -291,7 +290,7 @@ object ForkUpdateChecker {
             return CheckResult.Failed(e.message)
         }
         // Only a completed check stamps the time; a failure leaves the next open free to retry.
-        stored.edit().putLong(KEY_LAST_CHECK_MS, nowMs).apply()
+        stored.edit { putLong(KEY_LAST_CHECK_MS, nowMs) }
         return if (
             ForkUpdatePolicy.isUpstreamStuck(
                 nowMs = nowMs,
@@ -369,7 +368,7 @@ object ForkUpdateChecker {
         } finally {
             connection.disconnect()
         }
-        stored.edit().putInt(KEY_DOWNLOADED_VERSION_CODE, release.versionCode).apply()
+        stored.edit { putInt(KEY_DOWNLOADED_VERSION_CODE, release.versionCode) }
         onProgress(1f)
         apkFile
     }
