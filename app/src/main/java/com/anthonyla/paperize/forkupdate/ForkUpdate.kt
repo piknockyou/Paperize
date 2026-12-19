@@ -9,9 +9,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.json.Json
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -125,20 +123,6 @@ object ForkUpdatePolicy {
     }
 }
 
-@Serializable
-private data class GhRelease(
-    val tag_name: String,
-    val name: String? = null,
-    val published_at: String? = null,
-    val assets: List<GhAsset> = emptyList(),
-)
-
-@Serializable
-private data class GhAsset(
-    val name: String,
-    val browser_download_url: String,
-)
-
 object ForkUpdateChecker {
 
     private const val PREFS_NAME = "fork_update"
@@ -150,8 +134,6 @@ object ForkUpdateChecker {
     private const val UPSTREAM_LATEST_RELEASE_URL =
         "https://api.github.com/repos/Anthonyy232/Paperize/releases/latest"
     private const val USER_AGENT = "Paperize-ForkUpdater"
-
-    private val json = Json { ignoreUnknownKeys = true }
 
     sealed interface CheckResult {
         data object NotDue : CheckResult
@@ -210,19 +192,36 @@ object ForkUpdateChecker {
                     throw IOException("HTTP $code")
                 }
                 val body = connection.inputStream.bufferedReader().use { it.readText() }
-                val release = json.decodeFromString<GhRelease>(body)
-                val (versionName, versionCode) = ForkUpdatePolicy.parseForkTag(release.tag_name)
-                    ?: throw IOException("Unrecognized release tag: ${release.tag_name}")
-                val asset = release.assets.firstOrNull {
-                    it.name.contains("arm64") && it.name.endsWith(".apk")
-                } ?: release.assets.firstOrNull { it.name.endsWith(".apk") }
+                val release = JSONObject(body)
+                val tag = release.optString("tag_name")
+                val (versionName, versionCode) = ForkUpdatePolicy.parseForkTag(tag)
+                    ?: throw IOException("Unrecognized release tag: $tag")
+                val assets = release.optJSONArray("assets")
+                    ?: throw IOException("Release has no assets")
+                var arm64Url: String? = null
+                var fallbackUrl: String? = null
+                for (index in 0 until assets.length()) {
+                    val asset = assets.getJSONObject(index)
+                    val assetName = asset.optString("name")
+                    val assetUrl = asset.optString("browser_download_url")
+                    if (assetName.endsWith(".apk") && assetUrl.isNotEmpty()) {
+                        if (fallbackUrl == null) {
+                            fallbackUrl = assetUrl
+                        }
+                        if (assetName.contains("arm64")) {
+                            arm64Url = assetUrl
+                            break
+                        }
+                    }
+                }
+                val apkUrl = arm64Url ?: fallbackUrl
                     ?: throw IOException("Release has no APK asset")
                 ForkUpdatePolicy.LatestForkRelease(
                     versionName = versionName,
                     versionCode = versionCode,
-                    apkUrl = asset.browser_download_url,
-                    releaseName = release.name ?: release.tag_name,
-                    publishedAtMs = parsePublishedAtMs(release.published_at),
+                    apkUrl = apkUrl,
+                    releaseName = release.optString("name").ifEmpty { tag },
+                    publishedAtMs = parsePublishedAtMs(release.optString("published_at").ifEmpty { null }),
                 )
             } finally {
                 connection.disconnect()
@@ -241,10 +240,10 @@ object ForkUpdateChecker {
                     throw IOException("HTTP $code")
                 }
                 val body = connection.inputStream.bufferedReader().use { it.readText() }
-                val release = json.decodeFromString<GhRelease>(body)
+                val release = JSONObject(body)
                 ForkUpdatePolicy.UpstreamRelease(
-                    versionName = release.tag_name.removePrefix("v"),
-                    publishedAtMs = parsePublishedAtMs(release.published_at),
+                    versionName = release.optString("tag_name").removePrefix("v"),
+                    publishedAtMs = parsePublishedAtMs(release.optString("published_at").ifEmpty { null }),
                 )
             } finally {
                 connection.disconnect()
