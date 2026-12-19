@@ -1,5 +1,6 @@
 package com.anthonyla.paperize.forkupdate
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.anthonyla.paperize.R
 import kotlinx.coroutines.launch
@@ -34,6 +36,7 @@ fun ForkUpdateHost() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var offer by remember { mutableStateOf<ForkUpdateChecker.CheckResult.Offer?>(null) }
+    var stuckOffer by remember { mutableStateOf<ForkUpdateChecker.CheckResult.Stuck?>(null) }
     var busy by remember { mutableStateOf(false) }
     var canInstall by remember { mutableStateOf(ForkUpdateChecker.hasInstallPermission(context)) }
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
@@ -42,11 +45,18 @@ fun ForkUpdateHost() {
         // Returning from the system install-permission setting re-labels the
         // still-open dialog's button from Update to Install.
         canInstall = ForkUpdateChecker.hasInstallPermission(context)
-        if (offer == null && !busy) {
+        if (offer == null && stuckOffer == null && !busy) {
             scope.launch {
-                val result = ForkUpdateChecker.check(context, force = false)
-                if (result is ForkUpdateChecker.CheckResult.Offer && !result.skippedByUser) {
-                    offer = result
+                when (val result = ForkUpdateChecker.check(context, force = false)) {
+                    is ForkUpdateChecker.CheckResult.Offer ->
+                        if (!result.skippedByUser) {
+                            offer = result
+                        }
+                    is ForkUpdateChecker.CheckResult.Stuck ->
+                        if (!result.skippedByUser) {
+                            stuckOffer = result
+                        }
+                    else -> Unit
                 }
             }
         }
@@ -86,6 +96,23 @@ fun ForkUpdateHost() {
             onSkip = {
                 ForkUpdateChecker.markSkipped(context, current.release.versionCode)
                 offer = null
+            },
+        )
+    }
+
+    stuckOffer?.let { current ->
+        ForkUpdateStuckDialog(
+            upstreamVersionName = current.upstreamVersionName,
+            onOpenGitHub = {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, "https://github.com/piknockyou/Paperize/actions".toUri()),
+                )
+                stuckOffer = null
+            },
+            onLater = { stuckOffer = null },
+            onDontRemind = {
+                ForkUpdateChecker.markStuckSkipped(context, current.upstreamVersionName)
+                stuckOffer = null
             },
         )
     }
@@ -143,6 +170,40 @@ fun ForkUpdateDialog(
         },
         dismissButton = {
             TextButton(onClick = onLater, enabled = !busy) {
+                Text(stringResource(R.string.fork_update__action_later))
+            }
+        },
+    )
+}
+
+@Composable
+fun ForkUpdateStuckDialog(
+    upstreamVersionName: String,
+    onOpenGitHub: () -> Unit,
+    onLater: () -> Unit,
+    onDontRemind: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onLater,
+        title = { Text(stringResource(R.string.fork_stuck__title)) },
+        text = {
+            Text(
+                stringResource(R.string.fork_stuck__dialog_message)
+                    .replace("{version}", upstreamVersionName),
+            )
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = onDontRemind) {
+                    Text(stringResource(R.string.fork_update__action_skip_stuck))
+                }
+                TextButton(onClick = onOpenGitHub) {
+                    Text(stringResource(R.string.fork_update__action_open_github))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onLater) {
                 Text(stringResource(R.string.fork_update__action_later))
             }
         },

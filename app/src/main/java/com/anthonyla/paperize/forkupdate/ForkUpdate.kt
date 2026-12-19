@@ -122,6 +122,10 @@ object ForkUpdatePolicy {
         }
         return forkLatestPublishedAtMs < upstream.publishedAtMs
     }
+
+    /** True only for the exact upstream version the user chose not to be reminded about. */
+    fun isStuckVersionSkipped(upstreamVersionName: String?, skippedVersionName: String?): Boolean =
+        upstreamVersionName != null && upstreamVersionName == skippedVersionName
 }
 
 object ForkUpdateChecker {
@@ -130,6 +134,7 @@ object ForkUpdateChecker {
     private const val KEY_LAST_CHECK_MS = "last_check_ms"
     private const val KEY_SKIPPED_VERSION_CODE = "skipped_version_code"
     private const val KEY_DOWNLOADED_VERSION_CODE = "downloaded_version_code"
+    private const val KEY_STUCK_SKIPPED_VERSION = "stuck_skipped_version"
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/piknockyou/Paperize/releases/latest"
     private const val UPSTREAM_LATEST_RELEASE_URL =
@@ -143,7 +148,7 @@ object ForkUpdateChecker {
             val release: ForkUpdatePolicy.LatestForkRelease,
             val skippedByUser: Boolean,
         ) : CheckResult
-        data class Stuck(val upstreamVersionName: String) : CheckResult
+        data class Stuck(val upstreamVersionName: String, val skippedByUser: Boolean) : CheckResult
         data class Failed(val message: String?) : CheckResult
     }
 
@@ -152,6 +157,10 @@ object ForkUpdateChecker {
 
     fun markSkipped(context: Context, versionCode: Int) {
         prefs(context).edit { putInt(KEY_SKIPPED_VERSION_CODE, versionCode) }
+    }
+
+    fun markStuckSkipped(context: Context, upstreamVersionName: String) {
+        prefs(context).edit { putString(KEY_STUCK_SKIPPED_VERSION, upstreamVersionName) }
     }
 
     @Suppress("DEPRECATION")
@@ -300,7 +309,13 @@ object ForkUpdateChecker {
             )
         ) {
             // isUpstreamStuck returned true only for a non-null upstream release.
-            CheckResult.Stuck(upstreamVersionName = upstream?.versionName.orEmpty())
+            CheckResult.Stuck(
+                upstreamVersionName = upstream?.versionName.orEmpty(),
+                skippedByUser = ForkUpdatePolicy.isStuckVersionSkipped(
+                    upstream?.versionName,
+                    stored.getString(KEY_STUCK_SKIPPED_VERSION, null),
+                ),
+            )
         } else {
             CheckResult.UpToDate
         }

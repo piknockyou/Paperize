@@ -61,6 +61,10 @@
   <string name="fork_update__summary_up_to_date" translatable="false">You’re up to date</string>
   <string name="fork_update__summary_failed" translatable="false">Check failed — tap to try again</string>
   <string name="fork_update__summary_stuck" translatable="false">Upstream {version} is out, but no fork build exists yet — the automatic build may have failed. Ask an agent to check the fork’s Actions tab.</string>
+  <string name="fork_stuck__title" translatable="false">Automatic update failed</string>
+  <string name="fork_stuck__dialog_message" translatable="false">Upstream {version} is out, but no fork build exists yet. The automatic build probably failed. Open the fork’s GitHub Actions page to see the failed run, or ask an agent to fix the merge.</string>
+  <string name="fork_update__action_open_github" translatable="false">Open GitHub</string>
+  <string name="fork_update__action_skip_stuck" translatable="false">Don’t remind me for this version</string>
   <string name="fork_update__summary_permission" translatable="false">Allow installs for Paperize in system settings, then tap Check for updates again</string>
   <plurals name="wallpaper_count">
     <item quantity="one">%d wallpaper</item>

@@ -56,6 +56,7 @@ import com.anthonyla.paperize.presentation.common.theme.AppSpacing
 import com.anthonyla.paperize.presentation.common.theme.isDark
 import com.anthonyla.paperize.forkupdate.ForkUpdateChecker
 import com.anthonyla.paperize.forkupdate.ForkUpdateDialog
+import com.anthonyla.paperize.forkupdate.ForkUpdateStuckDialog
 import kotlinx.coroutines.launch
 
 @Composable
@@ -78,6 +79,7 @@ fun SettingsScreen(
     // explicitly asks is shown even a version they previously chose not to be asked about.
     var forkUpdateSummary by remember { mutableStateOf("") }
     var forkUpdateOffer by remember { mutableStateOf<ForkUpdateChecker.CheckResult.Offer?>(null) }
+    var forkUpdateStuckOffer by remember { mutableStateOf<ForkUpdateChecker.CheckResult.Stuck?>(null) }
     var forkUpdateBusy by remember { mutableStateOf(false) }
     var forkUpdateCanInstall by remember { mutableStateOf(ForkUpdateChecker.hasInstallPermission(context)) }
     var forkUpdateProgress by remember { mutableStateOf<Float?>(null) }
@@ -236,11 +238,13 @@ fun SettingsScreen(
                             forkUpdateScope.launch {
                                 when (val result = ForkUpdateChecker.check(context, force = true)) {
                                     is ForkUpdateChecker.CheckResult.Offer -> forkUpdateOffer = result
-                                    is ForkUpdateChecker.CheckResult.Stuck ->
+                                    is ForkUpdateChecker.CheckResult.Stuck -> {
+                                        forkUpdateStuckOffer = result
                                         forkUpdateSummary = forkUpdateStuckTemplate.replace(
                                             "{version}",
                                             result.upstreamVersionName,
                                         )
+                                    }
                                     ForkUpdateChecker.CheckResult.UpToDate ->
                                         forkUpdateSummary = forkUpdateUpToDateText
                                     else ->
@@ -333,6 +337,23 @@ fun SettingsScreen(
                 onSkip = {
                     ForkUpdateChecker.markSkipped(context, current.release.versionCode)
                     forkUpdateOffer = null
+                },
+            )
+        }
+
+        forkUpdateStuckOffer?.let { current ->
+            ForkUpdateStuckDialog(
+                upstreamVersionName = current.upstreamVersionName,
+                onOpenGitHub = {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, "https://github.com/piknockyou/Paperize/actions".toUri()),
+                    )
+                    forkUpdateStuckOffer = null
+                },
+                onLater = { forkUpdateStuckOffer = null },
+                onDontRemind = {
+                    ForkUpdateChecker.markStuckSkipped(context, current.upstreamVersionName)
+                    forkUpdateStuckOffer = null
                 },
             )
         }
