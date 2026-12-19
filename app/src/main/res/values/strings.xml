@@ -48,20 +48,20 @@
   <string name="click_here_to_view_our_privacy_policy">Click here to view our privacy policy</string>
   <string name="appearance">Appearance</string>
   <string name="about">About</string>
-  <string name="fork_update__title">Update available</string>
-  <string name="fork_update__dialog_message">Paperize {version} is available. Install it now?</string>
-  <string name="fork_update__action_update">Update</string>
-  <string name="fork_update__action_install">Install</string>
-  <string name="fork_update__action_later">Later</string>
-  <string name="fork_update__action_skip_version">Don’t ask for this version</string>
-  <string name="fork_update__downloading">Downloading…</string>
-  <string name="fork_update__check__title">Check for updates</string>
-  <string name="fork_update__summary_idle">Look for a newer build from this fork</string>
-  <string name="fork_update__summary_checking">Checking…</string>
-  <string name="fork_update__summary_up_to_date">You’re up to date</string>
-  <string name="fork_update__summary_failed">Check failed — tap to try again</string>
-  <string name="fork_update__summary_stuck">Upstream {version} is out, but no fork build exists yet — the automatic build may have failed. Ask an agent to check the fork’s Actions tab.</string>
-  <string name="fork_update__summary_permission">Allow installs for Paperize in system settings, then tap Check for updates again</string>
+  <string name="fork_update__title" translatable="false">Update available</string>
+  <string name="fork_update__dialog_message" translatable="false">Paperize {version} is available. Install it now?</string>
+  <string name="fork_update__action_update" translatable="false">Update</string>
+  <string name="fork_update__action_install" translatable="false">Install</string>
+  <string name="fork_update__action_later" translatable="false">Later</string>
+  <string name="fork_update__action_skip_version" translatable="false">Don’t ask for this version</string>
+  <string name="fork_update__downloading" translatable="false">Downloading…</string>
+  <string name="fork_update__check__title" translatable="false">Check for updates</string>
+  <string name="fork_update__summary_idle" translatable="false">Look for a newer build from this fork</string>
+  <string name="fork_update__summary_checking" translatable="false">Checking…</string>
+  <string name="fork_update__summary_up_to_date" translatable="false">You’re up to date</string>
+  <string name="fork_update__summary_failed" translatable="false">Check failed — tap to try again</string>
+  <string name="fork_update__summary_stuck" translatable="false">Upstream {version} is out, but no fork build exists yet — the automatic build may have failed. Ask an agent to check the fork’s Actions tab.</string>
+  <string name="fork_update__summary_permission" translatable="false">Allow installs for Paperize in system settings, then tap Check for updates again</string>
   <plurals name="wallpaper_count">
     <item quantity="one">%d wallpaper</item>
     <item quantity="other">%d wallpapers</item>
