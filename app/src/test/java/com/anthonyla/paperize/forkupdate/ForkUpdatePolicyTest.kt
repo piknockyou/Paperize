@@ -41,7 +41,7 @@ class ForkUpdatePolicyTest {
 
     @Test
     fun `a fork release tag parses into name and build number`() {
-        assertEquals("4.3.1" to 6100010850, ForkUpdatePolicy.parseForkTag("fork-v4.3.1-6100010850"))
+        assertEquals("4.3.1" to 610010850, ForkUpdatePolicy.parseForkTag("fork-v4.3.1-610010850"))
     }
 
     @Test

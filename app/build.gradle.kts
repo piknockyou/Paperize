@@ -55,24 +55,6 @@ android {
         }
     }
 
-    // Fork CI only (-PforkArm64Only): publish arm64-only APKs (the JPEG XL coder
-    // carries per-ABI native libraries). Inert unless the property is passed.
-    if (project.hasProperty("forkArm64Only")) {
-        splits {
-            abi {
-                isEnable = true
-                reset()
-                include("arm64-v8a")
-                isUniversalApk = false
-            }
-        }
-        defaultConfig {
-            ndk {
-                abiFilters.clear()
-            }
-        }
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -176,4 +158,26 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
     implementation(libs.kotlinx.serialization.core)
+}
+
+// Fork CI only (-PforkArm64Only): publish arm64-only APKs (the JPEG XL coder carries
+// per-ABI native libraries). Placed after the test-inputs block on purpose: RepoRulesTest
+// reads the first include(...) in this file as the test-task inputs list. Inert unless
+// the property is passed, so upstream and F-Droid builds are unaffected.
+if (project.hasProperty("forkArm64Only")) {
+    android {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a")
+                isUniversalApk = false
+            }
+        }
+        defaultConfig {
+            ndk {
+                abiFilters.clear()
+            }
+        }
+    }
 }

@@ -52,7 +52,7 @@ object ForkUpdatePolicy {
 
     private val FORK_TAG_REGEX = Regex("""fork-v(.+)-(\d+)""")
 
-    /** Parses a fork release tag (`fork-v4.3.1-6100010850`) into display name and build number. */
+    /** Parses a fork release tag (`fork-v4.3.1-610010850`) into display name and build number. */
     fun parseForkTag(tag: String): Pair<String, Int>? {
         val match = FORK_TAG_REGEX.matchEntire(tag) ?: return null
         val versionCode = match.groupValues[2].toIntOrNull() ?: return null
