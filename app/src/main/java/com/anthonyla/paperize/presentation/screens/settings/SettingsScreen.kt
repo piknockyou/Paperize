@@ -82,6 +82,11 @@ fun SettingsScreen(
     var forkUpdateCanInstall by remember { mutableStateOf(ForkUpdateChecker.hasInstallPermission(context)) }
     var forkUpdateProgress by remember { mutableStateOf<Float?>(null) }
     val forkUpdateScope = rememberCoroutineScope()
+    val forkUpdateCheckingText = stringResource(R.string.fork_update__summary_checking)
+    val forkUpdateUpToDateText = stringResource(R.string.fork_update__summary_up_to_date)
+    val forkUpdateFailedText = stringResource(R.string.fork_update__summary_failed)
+    val forkUpdateStuckTemplate = stringResource(R.string.fork_update__summary_stuck)
+    val forkUpdatePermissionText = stringResource(R.string.fork_update__summary_permission)
 
     var isIgnoringBatteryOptimizations by remember {
         mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName))
@@ -227,21 +232,19 @@ fun SettingsScreen(
                     onClick = {
                         if (!forkUpdateBusy) {
                             forkUpdateBusy = true
-                            forkUpdateSummary = context.getString(R.string.fork_update__summary_checking)
+                            forkUpdateSummary = forkUpdateCheckingText
                             forkUpdateScope.launch {
                                 when (val result = ForkUpdateChecker.check(context, force = true)) {
                                     is ForkUpdateChecker.CheckResult.Offer -> forkUpdateOffer = result
                                     is ForkUpdateChecker.CheckResult.Stuck ->
-                                        forkUpdateSummary = context.getString(
-                                            R.string.fork_update__summary_stuck,
+                                        forkUpdateSummary = forkUpdateStuckTemplate.replace(
+                                            "{version}",
                                             result.upstreamVersionName,
                                         )
                                     ForkUpdateChecker.CheckResult.UpToDate ->
-                                        forkUpdateSummary =
-                                            context.getString(R.string.fork_update__summary_up_to_date)
+                                        forkUpdateSummary = forkUpdateUpToDateText
                                     else ->
-                                        forkUpdateSummary =
-                                            context.getString(R.string.fork_update__summary_failed)
+                                        forkUpdateSummary = forkUpdateFailedText
                                 }
                                 forkUpdateBusy = false
                             }
@@ -305,8 +308,7 @@ fun SettingsScreen(
                     if (!ForkUpdateChecker.hasInstallPermission(context)) {
                         // Permission first, before any download: the dialog stays open
                         // behind the system setting; returning users tap Install directly.
-                        forkUpdateSummary =
-                            context.getString(R.string.fork_update__summary_permission)
+                        forkUpdateSummary = forkUpdatePermissionText
                         ForkUpdateChecker.openInstallPermissionSettings(context)
                     } else {
                         forkUpdateBusy = true
@@ -320,8 +322,7 @@ fun SettingsScreen(
                                 ForkUpdateChecker.installDownloadedApk(context, apkFile)
                                 forkUpdateOffer = null
                             } catch (e: Exception) {
-                                forkUpdateSummary =
-                                    context.getString(R.string.fork_update__summary_failed)
+                                forkUpdateSummary = forkUpdateFailedText
                             }
                             forkUpdateBusy = false
                             forkUpdateProgress = null
