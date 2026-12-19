@@ -170,7 +170,9 @@ if (project.hasProperty("forkArm64Only")) {
             abi {
                 isEnable = true
                 reset()
-                include("arm64-v8a")
+                // x86_64 rides along only because lint's ChromeOsAbiSupport check requires
+                // it next to arm64 splits; the fork workflow publishes the arm64 APK.
+                include("arm64-v8a", "x86_64")
                 isUniversalApk = false
             }
         }
