@@ -29,7 +29,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,10 +53,7 @@ import com.anthonyla.paperize.presentation.common.components.SettingsRow
 import com.anthonyla.paperize.presentation.common.startFirstAvailable
 import com.anthonyla.paperize.presentation.common.theme.AppSpacing
 import com.anthonyla.paperize.presentation.common.theme.isDark
-import com.anthonyla.paperize.forkupdate.ForkUpdateChecker
-import com.anthonyla.paperize.forkupdate.ForkUpdateDialog
-import com.anthonyla.paperize.forkupdate.ForkUpdateStuckDialog
-import kotlinx.coroutines.launch
+import com.anthonyla.paperize.forkupdate.ForkUpdateSettingsSection
 
 @Composable
 fun SettingsScreen(
@@ -75,28 +71,12 @@ fun SettingsScreen(
     val context = LocalContext.current
     val powerManager = context.getSystemService(PowerManager::class.java)
 
-    // Fork builds only: manual check ignores the 48-hour automatic gate, and a user who
-    // explicitly asks is shown even a version they previously chose not to be asked about.
-    var forkUpdateSummary by remember { mutableStateOf("") }
-    var forkUpdateOffer by remember { mutableStateOf<ForkUpdateChecker.CheckResult.Offer?>(null) }
-    var forkUpdateStuckOffer by remember { mutableStateOf<ForkUpdateChecker.CheckResult.Stuck?>(null) }
-    var forkUpdateBusy by remember { mutableStateOf(false) }
-    var forkUpdateCanInstall by remember { mutableStateOf(ForkUpdateChecker.hasInstallPermission(context)) }
-    var forkUpdateProgress by remember { mutableStateOf<Float?>(null) }
-    val forkUpdateScope = rememberCoroutineScope()
-    val forkUpdateCheckingText = stringResource(R.string.fork_update__summary_checking)
-    val forkUpdateUpToDateText = stringResource(R.string.fork_update__summary_up_to_date)
-    val forkUpdateFailedText = stringResource(R.string.fork_update__summary_failed)
-    val forkUpdateStuckTemplate = stringResource(R.string.fork_update__summary_stuck)
-    val forkUpdatePermissionText = stringResource(R.string.fork_update__summary_permission)
-
     var isIgnoringBatteryOptimizations by remember {
         mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName))
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         isIgnoringBatteryOptimizations = powerManager.isIgnoringBatteryOptimizations(context.packageName)
-        forkUpdateCanInstall = ForkUpdateChecker.hasInstallPermission(context)
     }
 
     Scaffold(
@@ -230,38 +210,7 @@ fun SettingsScreen(
                         description = stringResource(R.string.click_here_to_view_our_privacy_policy)
                     )
                 }
-                SettingsRow(
-                    onClick = {
-                        if (!forkUpdateBusy) {
-                            forkUpdateBusy = true
-                            forkUpdateSummary = forkUpdateCheckingText
-                            forkUpdateScope.launch {
-                                when (val result = ForkUpdateChecker.check(context, force = true)) {
-                                    is ForkUpdateChecker.CheckResult.Offer -> forkUpdateOffer = result
-                                    is ForkUpdateChecker.CheckResult.Stuck -> {
-                                        forkUpdateStuckOffer = result
-                                        forkUpdateSummary = forkUpdateStuckTemplate.replace(
-                                            "{version}",
-                                            result.upstreamVersionName,
-                                        )
-                                    }
-                                    ForkUpdateChecker.CheckResult.UpToDate ->
-                                        forkUpdateSummary = forkUpdateUpToDateText
-                                    else ->
-                                        forkUpdateSummary = forkUpdateFailedText
-                                }
-                                forkUpdateBusy = false
-                            }
-                        }
-                    },
-                ) {
-                    SettingText(
-                        title = stringResource(R.string.fork_update__check__title),
-                        description = forkUpdateSummary.ifEmpty {
-                            stringResource(R.string.fork_update__summary_idle)
-                        },
-                    )
-                }
+                ForkUpdateSettingsSection()
             }
 
             FilledTonalButton(
@@ -302,61 +251,6 @@ fun SettingsScreen(
             )
         }
 
-        forkUpdateOffer?.let { current ->
-            ForkUpdateDialog(
-                release = current.release,
-                busy = forkUpdateBusy,
-                progress = forkUpdateProgress,
-                installReady = forkUpdateCanInstall,
-                onUpdate = {
-                    if (!ForkUpdateChecker.hasInstallPermission(context)) {
-                        // Permission first, before any download: the dialog stays open
-                        // behind the system setting; returning users tap Install directly.
-                        forkUpdateSummary = forkUpdatePermissionText
-                        ForkUpdateChecker.openInstallPermissionSettings(context)
-                    } else {
-                        forkUpdateBusy = true
-                        forkUpdateProgress = null
-                        forkUpdateScope.launch {
-                            try {
-                                val apkFile =
-                                    ForkUpdateChecker.downloadApk(context, current.release) { fraction ->
-                                        forkUpdateProgress = fraction
-                                    }
-                                ForkUpdateChecker.installDownloadedApk(context, apkFile)
-                                forkUpdateOffer = null
-                            } catch (e: Exception) {
-                                forkUpdateSummary = forkUpdateFailedText
-                            }
-                            forkUpdateBusy = false
-                            forkUpdateProgress = null
-                        }
-                    }
-                },
-                onLater = { forkUpdateOffer = null },
-                onSkip = {
-                    ForkUpdateChecker.markSkipped(context, current.release.versionCode)
-                    forkUpdateOffer = null
-                },
-            )
-        }
-
-        forkUpdateStuckOffer?.let { current ->
-            ForkUpdateStuckDialog(
-                upstreamVersionName = current.upstreamVersionName,
-                onOpenGitHub = {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, "https://github.com/piknockyou/Paperize/actions".toUri()),
-                    )
-                    forkUpdateStuckOffer = null
-                },
-                onLater = { forkUpdateStuckOffer = null },
-                onDontRemind = {
-                    ForkUpdateChecker.markStuckSkipped(context, current.upstreamVersionName)
-                    forkUpdateStuckOffer = null
-                },
-            )
-        }
     }
 }
 
