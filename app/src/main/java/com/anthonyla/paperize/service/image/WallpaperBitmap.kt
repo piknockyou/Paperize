@@ -122,7 +122,7 @@ internal fun decodeBitmap(
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.setOnPartialImageListener { true }
             decoder.isMutableRequired = requireMutable
-            configure(width, height)
+            decoder.configure(width, height)
             crop(width, height)?.let { decoder.crop = it }
         }
     } catch (e: Exception) {
