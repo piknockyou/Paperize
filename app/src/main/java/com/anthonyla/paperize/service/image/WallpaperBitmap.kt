@@ -111,7 +111,7 @@ internal fun decodeBitmap(
     allowUpscaling: Boolean,
     openedFile: AssetFileDescriptor? = null,
     requireMutable: Boolean = false,
-    crop: (decodedWidth: Int, decodedHeight: Int) -> Rect? = { null },
+    crop: (decodedWidth: Int, decodedHeight: Int) -> Rect? = { _, _ -> null },
 ): Bitmap? =
     try {
         val source =
