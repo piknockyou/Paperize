@@ -15,6 +15,7 @@ import com.anthonyla.paperize.domain.model.AppSettings
 import com.anthonyla.paperize.forkupdate.ForkUpdateHost
 import com.anthonyla.paperize.presentation.common.theme.PaperizeTheme
 import com.anthonyla.paperize.presentation.screens.settings.SettingsViewModel
+import com.anthonyla.paperize.presentation.screens.settings.WhatsNewOnUpdate
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -23,7 +24,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.enableEdgeToEdge(window)
-        // the call above drops the scrim behind three-button navigation
+        // Edge-to-edge removes the scrim behind three-button navigation.
         window.isNavigationBarContrastEnforced = true
 
         setContent {
@@ -34,18 +35,19 @@ class MainActivity : ComponentActivity() {
 
             PaperizeTheme(
                 darkMode = themeSettings.darkMode,
-                dynamicTheming = themeSettings.dynamicTheming
+                dynamicTheming = themeSettings.dynamicTheming,
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
+                    color = MaterialTheme.colorScheme.background,
                 ) {
                     currentSettings?.let { settings ->
                         NavigationGraph(
                             firstLaunch = settings.firstLaunch,
                             animate = settings.animate,
-                            onFirstLaunchComplete = settingsViewModel::completeFirstLaunch
+                            onFirstLaunchComplete = settingsViewModel::completeFirstLaunch,
                         )
+                        WhatsNewOnUpdate(settings, settingsViewModel::markReleaseSeen)
                     }
                     // Fork builds only: the throttled (48 h) self-update prompt, never
                     // during first-launch onboarding.

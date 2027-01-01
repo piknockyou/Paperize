@@ -1,9 +1,8 @@
 package com.anthonyla.paperize.service.livewallpaper.renderer
 
 import com.anthonyla.paperize.core.ScalingType
+import com.anthonyla.paperize.domain.model.WallpaperFrame
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GLGeometryTest {
@@ -32,20 +31,47 @@ class GLGeometryTest {
 
     @Test
     fun `disabled parallax keeps a wide image centered`() {
-        val result = transform(
-            scalingType = ScalingType.FILL,
-            offset = 0f,
-            enabled = false
-        )
+        val result =
+            transform(
+                scalingType = ScalingType.FILL,
+                offset = 0f,
+                intensity = 0,
+            )
 
         assertEquals(0f, result.horizontalOffset, 0.001f)
+    }
+
+    @Test
+    fun `fill keeps the bottom right corner visible at the parallax limit`() {
+        val frame = WallpaperFrame(1f, 1f, 2f)
+        val result = GLGeometry.calculateWallpaperTransform(100f, 200f, 100f, 200f, ScalingType.FILL, 100, 1f, frame)
+        assertEquals(200f, result.scaledWidth, 0.001f)
+        assertEquals(400f, result.scaledHeight, 0.001f)
+        assertEquals(-50f, result.horizontalOffset, 0.001f)
+        assertEquals(100f, result.verticalOffset, 0.001f)
+    }
+
+    @Test
+    fun `fit ignores a saved fill frame`() {
+        val result =
+            GLGeometry.calculateWallpaperTransform(
+                100f,
+                200f,
+                100f,
+                100f,
+                ScalingType.FIT,
+                0,
+                0f,
+                WallpaperFrame(1f, 0f, 4f),
+            )
+        assertEquals(100f, result.scaledWidth, 0.001f)
+        assertEquals(0f, result.verticalOffset, 0.001f)
     }
 
     private fun transform(
         scalingType: ScalingType,
         offset: Float,
-        enabled: Boolean = true,
-        intensity: Int = 100
+        intensity: Int = 100,
     ): GLGeometry.WallpaperTransform =
         GLGeometry.calculateWallpaperTransform(
             viewWidth = 100f,
@@ -53,80 +79,7 @@ class GLGeometryTest {
             imageWidth = 400f,
             imageHeight = 200f,
             scalingType = scalingType,
-            parallaxEnabled = enabled,
             parallaxIntensity = intensity,
-            normalizedOffsetX = offset
+            normalizedOffsetX = offset,
         )
-
-    @Test
-    fun `fit landscape leaves margins on a portrait viewport`() {
-        assertFalse(covers(ScalingType.FIT, offset = 0.5f, enabled = false))
-        assertFalse(covers(ScalingType.FIT, offset = 0.5f))
-    }
-
-    @Test
-    fun `fill covers the viewport at both parallax extremes`() {
-        assertTrue(covers(ScalingType.FILL, offset = 0f))
-        assertTrue(covers(ScalingType.FILL, offset = 0.5f))
-        assertTrue(covers(ScalingType.FILL, offset = 1f))
-    }
-
-    @Test
-    fun `fit covers the viewport only when its scaled height reaches it`() {
-        assertTrue(
-            GLGeometry.coversViewport(
-                viewWidth = 200f,
-                viewHeight = 200f,
-                imageWidth = 400f,
-                imageHeight = 400f,
-                scalingType = ScalingType.FIT,
-                parallaxEnabled = false,
-                parallaxIntensity = 0,
-                normalizedOffsetX = 0.5f
-            )
-        )
-        assertTrue(
-            GLGeometry.coversViewport(
-                viewWidth = 100f,
-                viewHeight = 200f,
-                imageWidth = 400f,
-                imageHeight = 800f,
-                scalingType = ScalingType.FIT,
-                parallaxEnabled = true,
-                parallaxIntensity = 100,
-                normalizedOffsetX = 0f
-            )
-        )
-    }
-
-    @Test
-    fun `none leaves margins when the picture is smaller than the viewport`() {
-        assertFalse(
-            GLGeometry.coversViewport(
-                viewWidth = 100f,
-                viewHeight = 200f,
-                imageWidth = 40f,
-                imageHeight = 80f,
-                scalingType = ScalingType.NONE,
-                parallaxEnabled = false,
-                parallaxIntensity = 0,
-                normalizedOffsetX = 0f
-            )
-        )
-    }
-
-    private fun covers(
-        scalingType: ScalingType,
-        offset: Float,
-        enabled: Boolean = true
-    ): Boolean = GLGeometry.coversViewport(
-        viewWidth = 100f,
-        viewHeight = 200f,
-        imageWidth = 400f,
-        imageHeight = 200f,
-        scalingType = scalingType,
-        parallaxEnabled = enabled,
-        parallaxIntensity = 100,
-        normalizedOffsetX = offset
-    )
 }

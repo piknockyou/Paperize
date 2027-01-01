@@ -28,17 +28,18 @@ android {
         }
     }
 
-    sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
     listOf("test", "androidTest").forEach {
         sourceSets.getByName(it).kotlin.directories.add("$projectDir/src/sharedTest/java")
     }
+
+    sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
 
     defaultConfig {
         applicationId = "com.anthonyla.paperize"
         minSdk = 31
         targetSdk = 37
-        versionCode = 61
-        versionName = "4.3.1"
+        versionCode = 62
+        versionName = "5.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -49,7 +50,7 @@ android {
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
             )
             signingConfig = signingConfigs.getByName("release")
         }
@@ -62,6 +63,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     androidResources {
@@ -75,7 +77,6 @@ android {
     }
 
     lint {
-        baseline = file("lint-baseline.xml")
         // Crowdin exports no "many" form for Romance languages; Android falls back to "other".
         disable += "MissingQuantity"
         disable += "ComposeModifierMissing"
@@ -90,19 +91,23 @@ android {
     }
 }
 
-val checkCommits = tasks.register<Exec>("checkCommits") {
-    workingDir = rootDir
-    commandLine("git", "-c", "alias.x=!sh .githooks/check-commits", "x")
-}
+val checkCommits =
+    tasks.register<Exec>("checkCommits") {
+        workingDir = rootDir
+        commandLine("git", "-c", "alias.x=!sh .githooks/check-commits", "x")
+    }
 
 tasks.withType<Test>().configureEach {
     dependsOn(checkCommits)
-    inputs.files(rootProject.fileTree(rootDir) {
-        include("settings.gradle.kts", "site/index.html", "metadata/en-US/full_description.txt", "app/lint-baseline.xml")
-        exclude("**/build/**", "**/.*/**")
-    })
-    inputs.dir(rootProject.file(".github/workflows"))
-    inputs.dir(rootProject.file(".github/actions"))
+    inputs.files(
+        rootProject.files(
+            "settings.gradle.kts",
+            "site/index.html",
+            "metadata/en-US/full_description.txt",
+            "app/src/main/AndroidManifest.xml",
+        )
+    )
+    inputs.files(fileTree("src/main") { include("**/*.kt") })
 }
 
 kotlin {
@@ -112,6 +117,9 @@ kotlin {
 }
 
 dependencies {
+    constraints {
+        add("ksp", libs.kotlin.metadata.jvm)
+    }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.activity.compose)
@@ -144,11 +152,14 @@ dependencies {
     implementation(libs.androidx.foundation)
     implementation(libs.androidx.profileinstaller)
     lintChecks(libs.compose.lint.checks)
+    testImplementation(libs.androidx.paging.testing)
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(libs.androidx.exifinterface)
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(platform(libs.androidx.compose.bom))
     debugImplementation(libs.androidx.ui.test.manifest)
@@ -156,14 +167,14 @@ dependencies {
     ksp(libs.hilt.android.compiler)
     ksp(libs.androidx.hilt.compiler)
     implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.paging.compose)
     ksp(libs.androidx.room.compiler)
     implementation(libs.kotlinx.serialization.core)
 }
 
 // Fork CI only (-PforkArm64Only): publish arm64-only APKs (the JPEG XL coder carries
-// per-ABI native libraries). Placed after the test-inputs block on purpose: RepoRulesTest
-// reads the first include(...) in this file as the test-task inputs list. Inert unless
-// the property is passed, so upstream and F-Droid builds are unaffected.
+// per-ABI native libraries). Kept at the end of the file, outside upstream's build block.
+// Inert unless the property is passed, so upstream and F-Droid builds are unaffected.
 if (project.hasProperty("forkArm64Only")) {
     android {
         splits {
