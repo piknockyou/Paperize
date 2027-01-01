@@ -66,21 +66,22 @@ fun retrieveBitmap(
             scaling,
             allowUpscaling = true,
             requireMutable = true,
-        ) { decodedWidth, decodedHeight ->
-            if (
-                scaling == ScalingType.FILL &&
-                    !preserveSourceOverflow &&
-                    (decodedWidth > width || decodedHeight > height)
-            ) {
-                val cropX = ((decodedWidth - width) * frame.x).toInt()
-                val cropY = ((decodedHeight - height) * frame.y).toInt()
-                Rect(cropX, cropY, cropX + width, cropY + height)
-            } else if (scaling == ScalingType.NONE) {
-                centeredCrop(decodedWidth, decodedHeight, width, height).also { cropped = it != null }
-            } else {
-                null
-            }
-        }
+            crop = { decodedWidth, decodedHeight ->
+                if (
+                    scaling == ScalingType.FILL &&
+                        !preserveSourceOverflow &&
+                        (decodedWidth > width || decodedHeight > height)
+                ) {
+                    val cropX = ((decodedWidth - width) * frame.x).toInt()
+                    val cropY = ((decodedHeight - height) * frame.y).toInt()
+                    Rect(cropX, cropY, cropX + width, cropY + height)
+                } else if (scaling == ScalingType.NONE) {
+                    centeredCrop(decodedWidth, decodedHeight, width, height).also { cropped = it != null }
+                } else {
+                    null
+                }
+            },
+        )
 
     // Exact canvas, or the launcher rescales FIT and NONE
     if (bitmap == null || scaling == ScalingType.FILL || scaling == ScalingType.STRETCH) return bitmap
