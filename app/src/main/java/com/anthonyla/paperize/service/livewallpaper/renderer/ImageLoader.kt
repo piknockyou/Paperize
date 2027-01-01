@@ -47,7 +47,7 @@ class ContentUriImageLoader(
                 allowUpscaling = false,
                 openedFile = file,
             ) { w, h ->
-                if (cropToViewport) centeredCrop(w, h, targetWidth, targetHeight) else null
+                if (cropToViewport) crop = centeredCrop(w, h, targetWidth, targetHeight)
             }
         }
 

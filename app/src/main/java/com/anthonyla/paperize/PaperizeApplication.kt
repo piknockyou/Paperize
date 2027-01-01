@@ -16,9 +16,9 @@ import coil3.SingletonImageLoader
 import com.anthonyla.paperize.core.runCatchingCancellable
 import com.anthonyla.paperize.data.source.SharedImages
 import com.anthonyla.paperize.domain.repository.SettingsRepository
+import com.anthonyla.paperize.forkjxl.forkImageLoader
 import com.anthonyla.paperize.service.wallpaper.WallpaperChangeService
 import com.anthonyla.paperize.service.worker.WallpaperScheduler
-import com.awxkee.jxlcoder.coil.JxlDecoder
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
@@ -28,10 +28,7 @@ import kotlinx.coroutines.launch
 class PaperizeApplication : Application(), Configuration.Provider, DefaultLifecycleObserver,
     SingletonImageLoader.Factory {
 
-    override fun newImageLoader(context: Context): ImageLoader =
-        ImageLoader.Builder(context)
-            .components { add(JxlDecoder.Factory()) }
-            .build()
+    override fun newImageLoader(context: Context): ImageLoader = forkImageLoader(context)
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
 
